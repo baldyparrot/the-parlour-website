@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Standalone Jasper game build output
+dist-jasper
+jaspers-speed-academy.html
