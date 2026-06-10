@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "ICQ Messenger",
+    "slug": "icq-messenger",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0D1117"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.icqmessenger.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Used for profile photos",
+        "NSMicrophoneUsageDescription": "Used for voice messages",
+        "NSPhotoLibraryUsageDescription": "Used to share photos in chat"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0D1117",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-font"
+    ]
+  }
+}
