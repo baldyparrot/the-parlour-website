@@ -1,0 +1,18 @@
+[Unit]
+Description=E-ink Monitor Dashboard Refresh
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/eink
+ExecStart=/usr/bin/python3 /home/pi/eink/refresh.py
+Restart=on-failure
+RestartSec=10
+Environment="EINK_DASHBOARD_URL=http://YOUR_MAC_IP:5173/eink"
+Environment="EINK_MODEL=5.65"
+Environment="EINK_INTERVAL=60"
+
+[Install]
+WantedBy=multi-user.target
