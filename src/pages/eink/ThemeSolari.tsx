@@ -1,62 +1,119 @@
 /**
- * SOLARI BOARD — Inspired by the Solari di Udine split-flap departure boards.
+ * SOLARI BOARD
  *
- * Palette: black background · amber primary · white labels · red alert · green done
- * Font: monospace — every character same width, uppercase throughout.
- * Layout mirrors a real board: fixed-column rows, status badge flush right.
+ * Solari di Udine split-flap departure board. Black field, amber monospace.
+ * The next departure is featured prominently — a wider row with bigger type.
+ * Everything else is the board: fixed columns, uppercase, status badges right.
+ *
+ * Typographic scale (px): 56 · 22 · 14 · 12 · 10 · 8
+ * Palette: black bg · amber primary · white labels · red alert · green done · blue next
  */
 
 import type { DashboardData, CalendarEvent, UrgentMessage, Briefing } from "./types";
-import { fmtTime, fmtClock, fmtDateShort, fmtAgo } from "./types";
+import { fmtTime, fmtClock, fmtDateShort, fmtAgo, fmtUntil } from "./types";
 
-// ACeP colour mapping for Solari
 const C = {
-  bg:      "#0A0A0A",
-  bgRow:   "#111111",
-  bgAlt:   "#0D0D0D",
-  border:  "#2A2A2A",
-  amber:   "#FFB627",   // primary text  → ACeP yellow
-  amberDim:"#B07E10",   // secondary / past
-  white:   "#F5F5F5",   // labels / headers
-  red:     "#CC1A1A",   // urgent         → ACeP red
-  green:   "#2D7A2D",   // done / clear   → ACeP green
-  orange:  "#C85A00",   // soon / warning → ACeP orange
-  blue:    "#2255AA",   // next meeting   → ACeP blue
+  bg:       "#080808",
+  bgRow:    "#0E0E0E",
+  bgAlt:    "#0B0B0B",
+  bgFeat:   "#0D1015",   // featured departure background
+  border:   "#1E1E1E",
+  amber:    "#F5A800",   // primary text        → ACeP yellow
+  amberDim: "#8A5E00",   // secondary / past
+  white:    "#F0F0F0",   // labels
+  red:      "#CC1A1A",   // urgent              → ACeP red
+  green:    "#267A26",   // done / clear        → ACeP green
+  blue:     "#2255AA",   // next meeting        → ACeP blue
+  orange:   "#C85A00",   // medium priority     → ACeP orange
 } as const;
 
-const MONO: React.CSSProperties["fontFamily"] = "'Courier New', Courier, monospace";
+const MONO = "'Courier New', Courier, monospace";
 
-function pad(s: string, len: number): string {
-  return s.length >= len ? s.slice(0, len) : s + " ".repeat(len - s.length);
-}
+// ── Primitives ────────────────────────────────────────────────────────────────
 
-// ── Sub-components ────────────────────────────────────────────────────────────
+const SectionBar = ({ label }: { label: string }) => (
+  <div style={{
+    background: "#111111",
+    borderTop: `1px solid ${C.border}`,
+    borderBottom: `1px solid ${C.border}`,
+    padding: "4px 18px",
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+  }}>
+    <span style={{
+      fontFamily: MONO,
+      fontSize: 8,
+      color: "#888888",
+      letterSpacing: "0.28em",
+      textTransform: "uppercase",
+    }}>
+      {label}
+    </span>
+    <div style={{ flex: 1, height: 1, background: C.border }} />
+  </div>
+);
+
+const Badge = ({
+  label,
+  fg,
+  bg,
+}: {
+  label: string;
+  fg: string;
+  bg?: string;
+}) => (
+  <span style={{
+    fontFamily: MONO,
+    fontSize: 8,
+    fontWeight: "bold",
+    color: bg ? C.bg : fg,
+    background: bg ?? "transparent",
+    border: `1px solid ${fg}`,
+    padding: "1px 5px",
+    letterSpacing: "0.1em",
+    flexShrink: 0,
+  }}>
+    {label}
+  </span>
+);
+
+// ── Header ────────────────────────────────────────────────────────────────────
 
 function BoardHeader({ date, clock }: { date: string; clock: string }) {
   return (
     <div style={{
       background: C.bg,
       borderBottom: `2px solid ${C.amber}`,
-      padding: "10px 20px",
+      padding: "10px 18px",
       display: "flex",
       justifyContent: "space-between",
       alignItems: "center",
     }}>
+      <div>
+        <div style={{
+          fontFamily: MONO,
+          fontSize: 8,
+          color: "#555555",
+          letterSpacing: "0.3em",
+          textTransform: "uppercase",
+          marginBottom: 3,
+        }}>
+          ◈  Daily Monitor
+        </div>
+        <div style={{
+          fontFamily: MONO,
+          fontSize: 10,
+          color: C.amberDim,
+          letterSpacing: "0.12em",
+        }}>
+          {date}
+        </div>
+      </div>
+
       <div style={{
         fontFamily: MONO,
-        fontSize: 11,
-        color: C.white,
-        letterSpacing: "0.25em",
-        textTransform: "uppercase",
-      }}>
-        ◈ DAILY MONITOR
-      </div>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.amberDim, letterSpacing: "0.15em" }}>
-        {date}
-      </div>
-      <div style={{
-        fontFamily: MONO,
-        fontSize: 38,
+        fontSize: 56,
         fontWeight: "bold",
         color: C.amber,
         letterSpacing: "-0.02em",
@@ -68,166 +125,202 @@ function BoardHeader({ date, clock }: { date: string; clock: string }) {
   );
 }
 
-function SectionBar({ label, count }: { label: string; count?: number }) {
-  return (
-    <div style={{
-      background: "#161616",
-      borderTop: `1px solid ${C.border}`,
-      borderBottom: `1px solid ${C.border}`,
-      padding: "5px 20px",
-      display: "flex",
-      alignItems: "center",
-      gap: 10,
-    }}>
-      <span style={{
-        fontFamily: MONO,
-        fontSize: 9,
-        color: C.white,
-        letterSpacing: "0.3em",
-        textTransform: "uppercase",
+// ── Featured departure (next meeting hero) ────────────────────────────────────
+
+function FeaturedDeparture({ event }: { event: CalendarEvent | null }) {
+  if (!event) {
+    return (
+      <div style={{
+        background: C.bgRow,
+        borderBottom: `1px solid ${C.border}`,
+        padding: "14px 18px",
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
       }}>
-        {label}
-      </span>
-      {count !== undefined && count > 0 && (
-        <span style={{
+        <div style={{
           fontFamily: MONO,
-          fontSize: 9,
-          color: C.amber,
-          background: "#2A2000",
-          padding: "1px 5px",
-          border: `1px solid ${C.amberDim}`,
-        }}>
-          {count}
-        </span>
-      )}
-      <div style={{ flex: 1, height: 1, background: C.border, marginLeft: 8 }} />
-    </div>
-  );
-}
-
-function StatusBadge({ event }: { event: CalendarEvent }) {
-  const past = new Date(event.endTime) < new Date();
-  if (past) return <Badge color={C.green} label="DONE" />;
-  if (event.isNext) return <Badge color={C.blue} label="NEXT" bright />;
-  const soon = (new Date(event.startTime).getTime() - Date.now()) < 30 * 60000;
-  if (soon) return <Badge color={C.orange} label="SOON" />;
-  return <span style={{ color: C.border, fontFamily: MONO, fontSize: 10 }}>——</span>;
-}
-
-function Badge({ color, label, bright }: { color: string; label: string; bright?: boolean }) {
-  return (
-    <span style={{
-      fontFamily: MONO,
-      fontSize: 9,
-      fontWeight: "bold",
-      color: bright ? C.bg : color,
-      background: bright ? color : "transparent",
-      border: `1px solid ${color}`,
-      padding: "1px 5px",
-      letterSpacing: "0.1em",
-    }}>
-      {label}
-    </span>
-  );
-}
-
-function EventRow({ event, alt }: { event: CalendarEvent; alt: boolean }) {
-  const past = new Date(event.endTime) < new Date();
-  const textColor = past ? C.amberDim : event.isNext ? C.amber : C.amber;
-
-  return (
-    <div style={{
-      background: alt ? C.bgAlt : C.bgRow,
-      borderBottom: `1px solid ${C.border}`,
-      padding: "7px 20px",
-      display: "flex",
-      alignItems: "center",
-      gap: 0,
-      opacity: past ? 0.5 : 1,
-    }}>
-      <span style={{
-        fontFamily: MONO,
-        fontSize: 13,
-        color: textColor,
-        minWidth: 50,
-        letterSpacing: "0.04em",
-      }}>
-        {event.isAllDay ? "─ ─ " : fmtTime(event.startTime).toUpperCase()}
-      </span>
-      <span style={{
-        fontFamily: MONO,
-        fontSize: 13,
-        color: textColor,
-        flex: 1,
-        letterSpacing: "0.04em",
-        textTransform: "uppercase",
-        overflow: "hidden",
-        whiteSpace: "nowrap",
-      }}>
-        {event.isNext ? "◈ " : "  "}
-        {pad(event.title, 40)}
-      </span>
-      {event.attendees.length > 0 && (
-        <span style={{
-          fontFamily: MONO,
-          fontSize: 10,
+          fontSize: 14,
           color: C.amberDim,
-          marginRight: 16,
-          letterSpacing: "0.02em",
+          letterSpacing: "0.06em",
+          fontStyle: "italic",
         }}>
-          {event.attendees.length} ATT
-        </span>
-      )}
-      <StatusBadge event={event} />
+          NO FURTHER DEPARTURES
+        </div>
+        <Badge label="END OF DAY" fg={C.green} />
+      </div>
+    );
+  }
+
+  const soon = new Date(event.startTime).getTime() - Date.now() < 15 * 60000;
+
+  return (
+    <div style={{
+      background: C.bgFeat,
+      borderBottom: `2px solid ${soon ? C.red : C.blue}`,
+      borderLeft: `4px solid ${soon ? C.red : C.blue}`,
+      padding: "13px 18px",
+      display: "flex",
+      alignItems: "center",
+      gap: 0,
+    }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{
+          fontFamily: MONO,
+          fontSize: 8,
+          color: soon ? C.red : C.blue,
+          letterSpacing: "0.28em",
+          marginBottom: 6,
+        }}>
+          {soon ? "◈ BOARDING NOW" : "◈ NEXT DEPARTURE"}
+        </div>
+        <div style={{
+          fontFamily: MONO,
+          fontSize: 22,
+          fontWeight: "bold",
+          color: soon ? C.red : C.amber,
+          textTransform: "uppercase",
+          letterSpacing: "0.04em",
+          overflow: "hidden",
+          whiteSpace: "nowrap",
+          textOverflow: "ellipsis",
+        }}>
+          {event.title}
+        </div>
+        {event.attendees.length > 0 && (
+          <div style={{
+            fontFamily: MONO,
+            fontSize: 10,
+            color: C.amberDim,
+            marginTop: 4,
+            letterSpacing: "0.06em",
+          }}>
+            {event.attendees.slice(0, 4).join("  ·  ").toUpperCase()}
+            {event.attendees.length > 4 && `  +${event.attendees.length - 4}`}
+          </div>
+        )}
+      </div>
+
+      <div style={{ textAlign: "right", paddingLeft: 20, flexShrink: 0 }}>
+        <div style={{
+          fontFamily: MONO,
+          fontSize: 14,
+          color: C.amberDim,
+          letterSpacing: "0.04em",
+        }}>
+          {fmtTime(event.startTime).toUpperCase()}
+        </div>
+        <div style={{
+          fontFamily: MONO,
+          fontSize: 12,
+          color: soon ? C.red : C.blue,
+          marginTop: 3,
+          letterSpacing: "0.06em",
+          fontWeight: soon ? "bold" : "normal",
+        }}>
+          {fmtUntil(event.startTime).toUpperCase()}
+        </div>
+      </div>
     </div>
   );
 }
 
-function MessageRow({ msg, alt }: { msg: UrgentMessage; alt: boolean }) {
-  const isHigh = msg.urgencyScore >= 4;
-  const textColor = isHigh ? C.red : C.amber;
+// ── Departure board rows ──────────────────────────────────────────────────────
+
+function BoardRow({ event, alt }: { event: CalendarEvent; alt: boolean }) {
+  const past = new Date(event.endTime) < new Date();
+  const color = past ? C.amberDim : C.amber;
+
+  const badge = past
+    ? <Badge label="DONE" fg={C.green} />
+    : event.isNext
+    ? <Badge label="NEXT" fg={C.blue} bg={C.blue} />
+    : null;
 
   return (
     <div style={{
       background: alt ? C.bgAlt : C.bgRow,
       borderBottom: `1px solid ${C.border}`,
-      padding: "7px 20px",
+      padding: "6px 18px",
       display: "flex",
       alignItems: "center",
-      gap: 0,
+      opacity: past ? 0.45 : 1,
     }}>
       <span style={{
         fontFamily: MONO,
-        fontSize: 13,
-        color: isHigh ? C.red : C.white,
-        minWidth: 130,
-        fontWeight: isHigh ? "bold" : "normal",
-        textTransform: "uppercase",
+        fontSize: 12,
+        color: C.amberDim,
+        minWidth: 46,
         letterSpacing: "0.04em",
-        overflow: "hidden",
-        whiteSpace: "nowrap",
+        flexShrink: 0,
       }}>
-        {isHigh ? "! " : "  "}{pad(msg.sender.toUpperCase(), 14)}
+        {event.isAllDay ? "— —" : fmtTime(event.startTime).toUpperCase()}
       </span>
       <span style={{
         fontFamily: MONO,
         fontSize: 12,
-        color: textColor,
+        color,
         flex: 1,
+        textTransform: "uppercase",
+        letterSpacing: "0.04em",
         overflow: "hidden",
         whiteSpace: "nowrap",
-        letterSpacing: "0.02em",
-        fontStyle: "italic",
+        textOverflow: "ellipsis",
+        paddingLeft: 4,
       }}>
-        "{msg.text.length > 55 ? msg.text.slice(0, 55) + "…" : msg.text}"
+        {event.title}
+      </span>
+      {badge && <span style={{ marginLeft: 8 }}>{badge}</span>}
+    </div>
+  );
+}
+
+// ── Message rows ──────────────────────────────────────────────────────────────
+
+function MessageRow({ msg, alt }: { msg: UrgentMessage; alt: boolean }) {
+  const high = msg.urgencyScore >= 4;
+  return (
+    <div style={{
+      background: alt ? C.bgAlt : C.bgRow,
+      borderBottom: `1px solid ${C.border}`,
+      padding: "6px 18px",
+      display: "flex",
+      alignItems: "center",
+    }}>
+      <span style={{
+        fontFamily: MONO,
+        fontSize: 12,
+        color: high ? C.red : C.white,
+        fontWeight: high ? "bold" : "normal",
+        minWidth: 130,
+        letterSpacing: "0.04em",
+        textTransform: "uppercase",
+        flexShrink: 0,
+        overflow: "hidden",
+        whiteSpace: "nowrap",
+      }}>
+        {high ? "! " : "  "}{msg.sender.toUpperCase()}
       </span>
       <span style={{
         fontFamily: MONO,
-        fontSize: 10,
+        fontSize: 11,
+        color: high ? "#DDAAAA" : C.amber,
+        flex: 1,
+        fontStyle: "italic",
+        letterSpacing: "0.02em",
+        overflow: "hidden",
+        whiteSpace: "nowrap",
+        textOverflow: "ellipsis",
+      }}>
+        "{msg.text}"
+      </span>
+      <span style={{
+        fontFamily: MONO,
+        fontSize: 9,
         color: C.amberDim,
-        minWidth: 55,
-        textAlign: "right",
-        letterSpacing: "0.04em",
+        marginLeft: 10,
+        flexShrink: 0,
+        letterSpacing: "0.08em",
       }}>
         {fmtAgo(msg.minutesAgo).toUpperCase()}
       </span>
@@ -235,35 +328,38 @@ function MessageRow({ msg, alt }: { msg: UrgentMessage; alt: boolean }) {
   );
 }
 
+// ── Briefing ──────────────────────────────────────────────────────────────────
+
 function BriefingSection({ briefing }: { briefing: Briefing }) {
   return (
-    <div style={{ padding: "10px 20px 14px" }}>
+    <div style={{ padding: "10px 18px 12px" }}>
       <div style={{
         fontFamily: MONO,
-        fontSize: 11,
+        fontSize: 10,
         color: C.blue,
-        letterSpacing: "0.12em",
-        marginBottom: 8,
+        letterSpacing: "0.1em",
         textTransform: "uppercase",
+        marginBottom: 7,
       }}>
         ◈ {briefing.title} · {fmtTime(briefing.startTime).toUpperCase()}
         {briefing.attendees.length > 0 && (
-          <span style={{ color: C.amberDim, marginLeft: 12 }}>
-            {briefing.attendees.join(" · ").toUpperCase()}
+          <span style={{ color: C.amberDim }}>
+            {" · "}{briefing.attendees.slice(0, 3).join(" / ").toUpperCase()}
           </span>
         )}
       </div>
-      <div style={{ display: "flex", gap: 40 }}>
+      <div style={{ display: "flex", gap: 32 }}>
         <div style={{ flex: 1 }}>
           {briefing.bullets.map((b, i) => (
             <div key={i} style={{
               fontFamily: MONO,
-              fontSize: 11,
+              fontSize: 10,
               color: C.amber,
-              marginBottom: 4,
               letterSpacing: "0.02em",
+              marginBottom: 4,
+              textTransform: "uppercase",
             }}>
-              ▸ {b.toUpperCase()}
+              ▸ {b}
             </div>
           ))}
         </div>
@@ -271,12 +367,13 @@ function BriefingSection({ briefing }: { briefing: Briefing }) {
           {briefing.suggestedTopics.map((t, i) => (
             <div key={i} style={{
               fontFamily: MONO,
-              fontSize: 11,
+              fontSize: 10,
               color: C.amberDim,
-              marginBottom: 4,
               letterSpacing: "0.02em",
+              marginBottom: 4,
+              textTransform: "uppercase",
             }}>
-              ▹ {t.toUpperCase()}
+              ▹ {t}
             </div>
           ))}
         </div>
@@ -285,17 +382,11 @@ function BriefingSection({ briefing }: { briefing: Briefing }) {
   );
 }
 
-// ── Main export ───────────────────────────────────────────────────────────────
+// ── Main ──────────────────────────────────────────────────────────────────────
 
-export default function ThemeSolari({
-  data,
-  now,
-}: {
-  data: DashboardData;
-  now: Date;
-}) {
+export default function ThemeSolari({ data, now }: { data: DashboardData; now: Date }) {
   const timedEvents = data.events.filter((e) => !e.isAllDay);
-  const allDayEvents = data.events.filter((e) => e.isAllDay);
+  const nextEvent = data.events.find((e) => e.isNext) ?? null;
 
   return (
     <div style={{
@@ -308,40 +399,22 @@ export default function ThemeSolari({
     }}>
       <BoardHeader date={fmtDateShort(now)} clock={fmtClock(now)} />
 
-      {data.errors.length > 0 && (
-        <div style={{
-          background: "#1A0000",
-          borderBottom: `1px solid ${C.red}`,
-          padding: "4px 20px",
-          fontFamily: MONO,
-          fontSize: 10,
-          color: C.red,
-          letterSpacing: "0.1em",
-        }}>
-          ⚠ {data.errors.join(" · ").toUpperCase()}
-        </div>
-      )}
+      {!data.loading && <FeaturedDeparture event={nextEvent} />}
 
-      <SectionBar label="Schedule" count={timedEvents.length} />
-
-      {allDayEvents.map((e, i) => <EventRow key={e.id} event={e} alt={i % 2 === 0} />)}
+      <SectionBar label="Schedule" />
       {data.loading
-        ? <div style={{ padding: "10px 20px", fontFamily: MONO, fontSize: 11, color: C.amberDim }}>LOADING…</div>
+        ? <div style={{ padding: "10px 18px", fontFamily: MONO, fontSize: 11, color: C.amberDim }}>LOADING…</div>
         : timedEvents.length === 0
-          ? <div style={{ padding: "10px 20px", fontFamily: MONO, fontSize: 11, color: C.green }}>NO MEETINGS SCHEDULED</div>
-          : timedEvents.map((e, i) => <EventRow key={e.id} event={e} alt={i % 2 === 0} />)
+        ? <div style={{ padding: "10px 18px", fontFamily: MONO, fontSize: 11, color: C.green }}>NO MEETINGS</div>
+        : timedEvents.map((e, i) => <BoardRow key={e.id} event={e} alt={i % 2 === 0} />)
       }
 
-      <SectionBar
-        label="Messages"
-        count={data.messages.filter((m) => m.urgencyScore >= 4).length}
-      />
-
+      <SectionBar label="Messages" />
       {data.loading
-        ? <div style={{ padding: "10px 20px", fontFamily: MONO, fontSize: 11, color: C.amberDim }}>LOADING…</div>
+        ? <div style={{ padding: "10px 18px", fontFamily: MONO, fontSize: 11, color: C.amberDim }}>LOADING…</div>
         : data.messages.length === 0
-          ? <div style={{ padding: "10px 20px", fontFamily: MONO, fontSize: 11, color: C.green }}>NO URGENT MESSAGES</div>
-          : data.messages.map((m, i) => <MessageRow key={m.id} msg={m} alt={i % 2 === 0} />)
+        ? <div style={{ padding: "10px 18px", fontFamily: MONO, fontSize: 11, color: C.green }}>NO URGENT MESSAGES</div>
+        : data.messages.map((m, i) => <MessageRow key={m.id} msg={m} alt={i % 2 === 0} />)
       }
 
       {data.briefing && (
@@ -355,13 +428,13 @@ export default function ThemeSolari({
 
       <div style={{
         borderTop: `1px solid ${C.border}`,
-        padding: "4px 20px",
+        padding: "4px 18px",
         display: "flex",
         justifyContent: "space-between",
         fontFamily: MONO,
-        fontSize: 9,
-        color: C.border,
-        letterSpacing: "0.15em",
+        fontSize: 8,
+        color: "#333333",
+        letterSpacing: "0.18em",
       }}>
         <span>EINK.MONITOR</span>
         <span>REFRESHED {data.lastRefresh.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }).toUpperCase()}</span>
