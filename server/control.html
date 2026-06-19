@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Monitor Control</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:      #0A0A0A;
+    --panel:   #111111;
+    --border:  #222222;
+    --white:   #EFEFEF;
+    --muted:   #555555;
+    --amber:   #F5A800;
+    --red:     #CC1A1A;
+    --green:   #267A26;
+    --blue:    #1A3A8A;
+    --orange:  #C85A00;
+  }
+
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    background: var(--bg);
+    color: var(--white);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px 40px;
+    gap: 20px;
+  }
+
+  header {
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  header h1 {
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  header .clock {
+    font-size: 22px;
+    color: var(--amber);
+    letter-spacing: -0.02em;
+  }
+
+  /* ── Timer display ── */
+  .timer-panel {
+    width: 100%;
+    max-width: 480px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+  }
+
+  .timer-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .timer-phase {
+    font-size: 9px;
+    letter-spacing: 0.24em;
+    color: var(--muted);
+  }
+
+  .timer-sessions {
+    display: flex;
+    gap: 5px;
+    font-size: 10px;
+  }
+
+  .timer-body {
+    padding: 24px 14px 20px;
+    text-align: center;
+  }
+
+  .timer-digits {
+    font-size: 72px;
+    font-weight: bold;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--amber);
+  }
+
+  .timer-digits.break { color: var(--green); }
+  .timer-digits.paused { color: var(--muted); }
+  .timer-digits.idle { color: var(--muted); }
+
+  .timer-task {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--white);
+    font-style: italic;
+    min-height: 18px;
+  }
+
+  .progress-bar {
+    margin: 16px 14px 0;
+    height: 4px;
+    background: var(--border);
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--amber);
+    transition: width 0.3s ease;
+  }
+  .progress-fill.break { background: var(--green); }
+
+  /* ── Task input ── */
+  .task-row {
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    gap: 8px;
+  }
+
+  input[type="text"] {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--white);
+    font-family: inherit;
+    font-size: 13px;
+    padding: 10px 12px;
+    outline: none;
+  }
+
+  input[type="text"]::placeholder { color: var(--muted); }
+  input[type="text"]:focus { border-color: var(--amber); }
+
+  /* ── Buttons ── */
+  .btn-grid {
+    width: 100%;
+    max-width: 480px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    padding: 14px 10px;
+    border: 1px solid;
+    cursor: pointer;
+    background: transparent;
+    transition: background 0.1s, color 0.1s;
+  }
+
+  .btn-start  { border-color: var(--amber); color: var(--amber); }
+  .btn-start:active, .btn-start:hover  { background: var(--amber);  color: var(--bg); }
+
+  .btn-pause  { border-color: var(--muted); color: var(--muted); }
+  .btn-pause:active, .btn-pause:hover  { background: var(--muted);  color: var(--bg); }
+
+  .btn-skip   { border-color: var(--blue);  color: var(--blue);  }
+  .btn-skip:active, .btn-skip:hover   { background: var(--blue);   color: var(--white); }
+
+  .btn-reset  { border-color: var(--red);   color: var(--red);   }
+  .btn-reset:active, .btn-reset:hover  { background: var(--red);   color: var(--white); }
+
+  button:disabled { opacity: 0.3; cursor: default; }
+
+  /* ── View switcher ── */
+  section.views {
+    width: 100%;
+    max-width: 480px;
+  }
+
+  section.views h2 {
+    font-size: 9px;
+    letter-spacing: 0.28em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+
+  .view-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .view-btn {
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    padding: 16px 8px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--panel);
+    text-decoration: none;
+    display: block;
+    transition: all 0.1s;
+  }
+
+  .view-btn.active { border-color: var(--amber); color: var(--amber); }
+  .view-btn:hover  { border-color: var(--white);  color: var(--white); }
+
+  /* ── Theme switcher ── */
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  footer {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 0.18em;
+    text-align: center;
+    margin-top: auto;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>◈ Monitor Control</h1>
+  <span class="clock" id="clock">—</span>
+</header>
+
+<!-- Timer display -->
+<div class="timer-panel">
+  <div class="timer-head">
+    <span class="timer-phase" id="phase-label">POMODORO</span>
+    <span class="timer-sessions" id="session-dots">○ ○ ○ ○</span>
+  </div>
+  <div class="timer-body">
+    <div class="timer-digits" id="digits">25:00</div>
+    <div class="timer-task" id="task-label"></div>
+  </div>
+  <div class="progress-bar">
+    <div class="progress-fill" id="progress" style="width:0%"></div>
+  </div>
+</div>
+
+<!-- Task input + start -->
+<div class="task-row">
+  <input type="text" id="task-input" placeholder="What are you working on?" maxlength="60">
+  <button class="btn-start" id="btn-start" onclick="startTimer()">Start</button>
+</div>
+
+<div class="btn-grid">
+  <button class="btn-pause" onclick="api('/api/pomodoro/pause',  'POST')">Pause</button>
+  <button class="btn-skip"  onclick="api('/api/pomodoro/skip',   'POST')">Skip →</button>
+  <button class="btn-reset" onclick="api('/api/pomodoro/reset',  'POST')">Reset</button>
+  <button class="btn-start" onclick="api('/api/pomodoro/start',  'POST')">Resume</button>
+</div>
+
+<!-- View switcher -->
+<section class="views">
+  <h2>Display view</h2>
+  <div class="view-grid">
+    <a class="view-btn" id="v-dashboard"
+       href="#" onclick="switchView('dashboard');return false;">Dashboard</a>
+    <a class="view-btn" id="v-pomodoro"
+       href="#" onclick="switchView('pomodoro');return false;">Pomodoro</a>
+    <a class="view-btn" id="v-calendar"
+       href="#" onclick="switchView('calendar');return false;">Calendar</a>
+  </div>
+
+  <h2 style="margin-top:14px;">Theme</h2>
+  <div class="theme-grid">
+    <a class="view-btn" href="/eink?theme=swiss"   target="preview">Swiss</a>
+    <a class="view-btn" href="/eink?theme=solari"  target="preview">Solari</a>
+    <a class="view-btn" href="/eink?theme=mission" target="preview">Mission</a>
+  </div>
+</section>
+
+<footer>mac.local:3001/control</footer>
+
+<script>
+const BASE = window.location.origin;
+let currentView = localStorage.getItem('view') || 'dashboard';
+
+// ── Clock ──────────────────────────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+updateClock();
+setInterval(updateClock, 10000);
+
+// ── API ────────────────────────────────────────────────────────────────────
+async function api(path, method = 'GET', body = null) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(BASE + path, opts);
+  return res.json();
+}
+
+// ── Pomodoro polling ───────────────────────────────────────────────────────
+const phaseLabel = { work: 'WORKING', shortBreak: 'SHORT BREAK', longBreak: 'LONG BREAK' };
+const phaseClass  = { work: '',       shortBreak: 'break',       longBreak: 'break' };
+
+async function pollPomodoro() {
+  const d = await api('/api/pomodoro');
+  const el = {
+    digits:   document.getElementById('digits'),
+    phase:    document.getElementById('phase-label'),
+    sessions: document.getElementById('session-dots'),
+    task:     document.getElementById('task-label'),
+    progress: document.getElementById('progress'),
+  };
+
+  el.digits.textContent = `${d.display.minutes}:${d.display.seconds}`;
+  el.digits.className   = `timer-digits ${d.status === 'paused' ? 'paused' : d.status === 'idle' ? 'idle' : phaseClass[d.phase]}`;
+
+  const statusSuffix = d.status === 'paused' ? ' (PAUSED)' : d.status === 'idle' ? ' — IDLE' : '';
+  el.phase.textContent = (phaseLabel[d.phase] || d.phase).toUpperCase() + statusSuffix;
+
+  el.sessions.textContent = [1,2,3,4].map(i => i <= d.session ? '●' : '○').join('  ');
+  el.task.textContent = d.task ? `"${d.task}"` : '';
+
+  el.progress.style.width = d.percentComplete.toFixed(1) + '%';
+  el.progress.className   = 'progress-fill ' + phaseClass[d.phase];
+}
+
+pollPomodoro();
+setInterval(pollPomodoro, 5000);
+
+// ── Start with task ────────────────────────────────────────────────────────
+async function startTimer() {
+  const task = document.getElementById('task-input').value.trim();
+  await api('/api/pomodoro/start', 'POST', { task: task || undefined });
+  pollPomodoro();
+}
+document.getElementById('task-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startTimer();
+});
+
+// ── View switching (stores intent; Pi polls /api/view) ─────────────────────
+async function switchView(view) {
+  currentView = view;
+  localStorage.setItem('view', view);
+  await api('/api/view', 'POST', { view });
+  updateViewButtons();
+}
+
+function updateViewButtons() {
+  ['dashboard','pomodoro','calendar'].forEach(v => {
+    const el = document.getElementById('v-' + v);
+    if (el) el.className = 'view-btn' + (v === currentView ? ' active' : '');
+  });
+}
+updateViewButtons();
+
+// Also check server for current view on load
+api('/api/view').then(d => {
+  if (d.view) { currentView = d.view; updateViewButtons(); }
+}).catch(() => {});
+</script>
+</body>
+</html>
